@@ -40,6 +40,8 @@ FAKE = {
         ('db_password = "correct-horse-battery"', "correct-horse-battery", "SECRET"),
         ('{"client_secret": "abc123def456"}', "abc123def456", "SECRET"),
         ("export API_TOKEN=abcdef123456", "abcdef123456", "SECRET"),
+        ("Done: `.env` now has `SECRET=abc123def456`.", "abc123def456", "SECRET"),
+        ("Run DB_PASSWORD=hunter2hunter npm start", "hunter2hunter", "SECRET"),
         (
             'blob = "Zk9xT2pQa1J3eUw4bU5vQ3ZhYjEyMzQ1Njc4OTBhYmNkZWY"',
             "Zk9xT2pQa1J3eUw4bU5vQ3ZhYjEyMzQ1Njc4OTBhYmNkZWY",
@@ -66,6 +68,8 @@ def test_secrets_are_redacted(text: str, secret: str, label: str) -> None:
         "def test_secrets_are_redacted_before_saving_to_database(): ...",
         "https://example.com/docs/getting-started/installation",
         "café = 'naïve résumé' 🙂",
+        "Set MAX_TOKENS=4096 for long answers; the API_KEY variable is read at startup.",
+        "self.API_KEY=load()",
     ],
 )
 def test_ordinary_code_is_kept(text: str) -> None:

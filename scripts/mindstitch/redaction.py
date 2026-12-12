@@ -63,10 +63,12 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 _ASSIGNMENT = re.compile(
     rf"(?i)(\b[\w-]*{_SECRET_NAME}[\w-]*[\"']?\s*(?::|=|:=|=>)\s*)([\"'`])([^\"'`\s]{{6,}})\2"
 )
-# NAME=value in env files and shell: upper-case secret-looking name, unquoted value.
+# NAME=value in env files, shell commands and prose (an agent's "`.env` has `SECRET=...`"):
+# upper-case secret-looking name at the start of a line or after a space, quote, backtick, ( or ;
+# and an unquoted value.
 _ENV_LINE = re.compile(
-    r"(?m)^(\s*(?:export\s+)?[A-Z0-9_]*(?:KEY|SECRET|PASSWORD|PASSWD|PWD|TOKEN|CREDENTIALS?)"
-    r"[A-Z0-9_]*\s*=\s*)([^\s\"'#]{6,})"
+    r"(?m)((?:^|(?<=[\s`'\"(;]))\s*(?:export\s+)?[A-Z0-9_]*"
+    r"(?:KEY|SECRET|PASSWORD|PASSWD|PWD|TOKEN|CREDENTIALS?)[A-Z0-9_]*\s*=\s*)([^\s\"'#`]{6,})"
 )
 # Long random-looking strings: candidates for the entropy check.
 _CANDIDATE = re.compile(r"[A-Za-z0-9+/=_-]{32,}")
