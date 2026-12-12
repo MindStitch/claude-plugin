@@ -1,0 +1,11 @@
+{
+  "name": "mindstitch",
+  "displayName": "Mindstitch",
+  "version": "0.1.0",
+  "description": "Learn what your AI coding agent just built. Sends the lines the agent changed (secrets removed) to your Mindstitch server, which turns new concepts into short cards.",
+  "author": { "name": "Mindstitch" },
+  "homepage": "https://github.com/MindStitch/claude-plugin",
+  "repository": "https://github.com/MindStitch/claude-plugin",
+  "license": "MIT",
+  "keywords": ["learning", "comprehension", "code-review", "education"]
+}

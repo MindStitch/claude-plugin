@@ -1,0 +1,12 @@
+{
+  "name": "mindstitch",
+  "description": "The Mindstitch plugin for Claude Code.",
+  "owner": { "name": "Mindstitch" },
+  "plugins": [
+    {
+      "name": "mindstitch",
+      "source": "./",
+      "description": "Learn what your AI coding agent just built."
+    }
+  ]
+}
