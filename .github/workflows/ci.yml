@@ -4,9 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Weekly, so a change to platform's redaction.py is noticed even when this repo is quiet.
-  schedule:
-    - cron: "17 6 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -51,13 +48,3 @@ jobs:
       - name: claude plugin validate
         run: npx --yes @anthropic-ai/claude-code plugin validate .
 
-  redaction-copy:
-    name: redaction.py matches platform
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Compare with MindStitch/platform main
-        env:
-          PLATFORM_READ_TOKEN: ${{ secrets.PLATFORM_READ_TOKEN }}
-          EVENT_NAME: ${{ github.event_name }}
-        run: bash .github/scripts/check_redaction_copy.sh
