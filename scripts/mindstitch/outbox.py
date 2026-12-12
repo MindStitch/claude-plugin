@@ -17,6 +17,7 @@ from mindstitch.log import log
 
 MAX_ITEMS = 500
 MAX_AGE_SECONDS = 7 * 24 * 3600
+_last_stamp = 0
 
 
 class Item:
@@ -60,10 +61,17 @@ def new_key() -> str:
 
 
 def put(payload: dict[str, Any], server: str, token_id: str, now: float | None = None) -> Item:
-    now = time.time() if now is None else now
+    global _last_stamp
+    stamp = time.time_ns() if now is None else int(now * 1e9)
+    # The clock can tick coarsely (about 15 ms on Windows before Python 3.11): keep names unique
+    # and increasing within this process.
+    stamp = max(stamp, _last_stamp + 1)
+    _last_stamp = stamp
+    now = stamp / 1e9
     key = new_key()
     item = Item(
-        path=folder() / f"{int(now * 1000):014d}-{key}.json",
+        # Nanoseconds in the name keep turns in order (two can be sealed in one millisecond).
+        path=folder() / f"{stamp:020d}-{key}.json",
         key=key,
         created_at=now,
         server=server,
@@ -123,10 +131,10 @@ def prune(now: float | None = None) -> int:
     remaining: list[Path] = []
     for path in paths():
         try:
-            created_ms = int(path.name.split("-", 1)[0])
+            created_ns = int(path.name.split("-", 1)[0])
         except ValueError:
-            created_ms = 0
-        if now - created_ms / 1000 > MAX_AGE_SECONDS:
+            created_ns = 0
+        if now - created_ns / 1e9 > MAX_AGE_SECONDS:
             store.remove(path)
             dropped += 1
         else:

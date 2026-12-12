@@ -85,7 +85,7 @@ def test_offline_keeps_turns_and_resends_with_same_key_without_duplicates(
     # A resend after a lost response is recognised by the server: still 2 events.
     outbox.put(payload("a.py"), creds.server, creds.token_id).path.unlink()
     lost = outbox.Item(
-        path=outbox.folder() / "00000000000001-replay.json",
+        path=outbox.folder() / f"{time.time_ns():020d}-replay.json",
         key=first.key,
         created_at=time.time(),
         server=creds.server,

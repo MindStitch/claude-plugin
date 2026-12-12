@@ -180,6 +180,11 @@ def test_each_turn_gets_its_own_uuid_idempotency_key(project: Path, creds: Crede
         assert str(uuid.UUID(key)) == key
 
 
+def test_turns_sealed_in_the_same_millisecond_stay_in_order(creds: Credentials) -> None:
+    keys = [outbox.put({"changes": []}, creds.server, creds.token_id).key for _ in range(20)]
+    assert [item.key for item in outbox.items()] == keys
+
+
 def test_queued_turn_keeps_its_key_when_reloaded(creds: Credentials) -> None:
     item = outbox.put({"session_id": "s", "changes": [{"path": "a"}]}, creds.server, creds.token_id)
     [again] = outbox.items()
