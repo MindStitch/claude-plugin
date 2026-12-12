@@ -325,6 +325,16 @@ def _sending_line(session_id: str, root: Path) -> str:
     return f"Sending: on, for project {root.name}"
 
 
+def _agent_message_line() -> str:
+    if settings.send_agent_message():
+        return "Agent's final message: sent, secrets removed"
+    return (
+        "Agent's final message: not sent (the default; to send it, set "
+        f'"send_agent_message": true in {settings.config_path()} '
+        "or MINDSTITCH_SEND_AGENT_MESSAGE=1)"
+    )
+
+
 def status(args: list[str]) -> str:
     lines = [f"Mindstitch plugin {VERSION}"]
     creds = credentials.load()
@@ -376,10 +386,7 @@ def status(args: list[str]) -> str:
             lines.append(f"The server answered HTTP {resp.status}. {resp.detail}")
 
     lines.append(_sending_line(_session_id(args), _current_root()))
-    lines.append(
-        "Agent's final message: "
-        + ("sent, secrets removed" if settings.send_agent_message() else "not sent")
-    )
+    lines.append(_agent_message_line())
     waiting = outbox.count()
     offline = store.get_state("offline")
     queue = f"Offline queue: {waiting} turn(s) waiting"
@@ -538,6 +545,7 @@ def doctor(args: list[str]) -> str:
     root = _current_root()
     sending = _sending_line(session_id, root)
     add("OK" if sending.startswith("Sending: on") else "WARN", sending)
+    add("OK", _agent_message_line())
     waiting = outbox.count()
     if waiting:
         add(

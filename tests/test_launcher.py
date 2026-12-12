@@ -74,6 +74,7 @@ def test_hooks_end_to_end_with_spaces_and_utf8(
             {"session_id": "sess-1", "cwd": str(project), "last_assistant_message": "Fertig ✓"},
             ensure_ascii=False,
         ).encode(),
+        env={"MINDSTITCH_SEND_AGENT_MESSAGE": "1"},  # off by default
     )
     assert proc.returncode == 0 and proc.stdout == b"" and proc.stderr == b""
     # The Stop hook started the detached sender, which delivers the turn on its own.

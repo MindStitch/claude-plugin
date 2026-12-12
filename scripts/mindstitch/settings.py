@@ -3,7 +3,7 @@
 - Server used by ``login``: ``MINDSTITCH_SERVER``, config ``server``, default
   http://127.0.0.1:8000 (``login --server`` saves it to the config).
 - Send the agent's final message: ``MINDSTITCH_SEND_AGENT_MESSAGE``, config
-  ``send_agent_message``, default true.
+  ``send_agent_message``, default false (nothing on the server uses it before M3).
 - Turn everything off: ``MINDSTITCH_DISABLED=1``.
 """
 
@@ -51,7 +51,7 @@ def disabled() -> bool:
 
 
 def send_agent_message() -> bool:
-    return _flag("MINDSTITCH_SEND_AGENT_MESSAGE", "send_agent_message", True)
+    return _flag("MINDSTITCH_SEND_AGENT_MESSAGE", "send_agent_message", False)
 
 
 def default_server() -> str:

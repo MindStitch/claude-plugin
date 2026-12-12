@@ -142,7 +142,9 @@ def test_status_signed_in(server: FakeServer, creds: Credentials, project: Path)
     assert "Signed in as dev@example.com in Acme" in out
     assert "Sending: on, for project my projét" in out
     assert "Offline queue: 0 turn(s) waiting" in out
-    assert "Agent's final message: sent" in out
+    assert "Agent's final message: not sent (the default" in out
+    store.write_json(store.home() / "config.json", {"send_agent_message": True})
+    assert "Agent's final message: sent, secrets removed" in cli.status(["--session", "s1"])
 
 
 def test_status_after_revocation_says_signed_out(server: FakeServer, creds: Credentials) -> None:
@@ -189,6 +191,10 @@ def test_doctor_all_good(server: FakeServer, creds: Credentials, project: Path) 
     assert "Signed in as dev@example.com in Acme" in out
     assert "Plugin 0.1.0 is supported" in out
     assert "Hooks are running" in out
+    assert any(
+        line.startswith("OK") and "Agent's final message: not sent (the default" in line
+        for line in out.splitlines()
+    )
     assert out.endswith("Everything looks fine.")
 
 

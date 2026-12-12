@@ -113,6 +113,7 @@ def test_utf8_and_latin1_files(project: Path, creds: Credentials) -> None:
 def test_stop_seals_a_turn_with_message_and_redaction_count(
     project: Path, creds: Credentials, spawned: list[tuple[str, ...]]
 ) -> None:
+    store.write_json(store.home() / "config.json", {"send_agent_message": True})
     hooks.post_tool_use(edit_event(project, "a.py", "a\n", f"k = '{FAKE_KEY}'\n"))
     hooks.post_tool_use(edit_event(project, "a.py", f"k = '{FAKE_KEY}'\n", "k = None\n"))
     hooks.post_tool_use(edit_event(project, "b.py", None, "print(1)\n"))
@@ -134,17 +135,22 @@ def test_stop_seals_a_turn_with_message_and_redaction_count(
     assert FAKE_KEY not in item.path.read_text(encoding="utf-8")
 
 
-def test_agent_message_can_be_turned_off(
+def test_agent_message_is_off_by_default_and_can_be_turned_on(
     project: Path, creds: Credentials, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    def turn(before: str, after: str) -> str:
+        hooks.post_tool_use(edit_event(project, "a.py", before, after))
+        hooks.stop({"session_id": "s1", "cwd": str(project), "last_assistant_message": "hello"})
+        return str(outbox.items()[-1].payload["agent_message"])
+
+    assert turn("a\n", "b\n") == ""  # default: not sent
+    store.write_json(store.home() / "config.json", {"send_agent_message": True})
+    assert turn("b\n", "c\n") == "hello"
+    monkeypatch.setenv("MINDSTITCH_SEND_AGENT_MESSAGE", "0")  # env wins over the file
+    assert turn("c\n", "d\n") == ""
     store.write_json(store.home() / "config.json", {"send_agent_message": False})
-    hooks.post_tool_use(edit_event(project, "a.py", "a\n", "b\n"))
-    hooks.stop({"session_id": "s1", "cwd": str(project), "last_assistant_message": "hello"})
-    assert outbox.items()[0].payload["agent_message"] == ""
-    monkeypatch.setenv("MINDSTITCH_SEND_AGENT_MESSAGE", "yes")  # env wins over the file
-    hooks.post_tool_use(edit_event(project, "a.py", "b\n", "c\n"))
-    hooks.stop({"session_id": "s1", "cwd": str(project), "last_assistant_message": "hello"})
-    assert outbox.items()[1].payload["agent_message"] == "hello"
+    monkeypatch.setenv("MINDSTITCH_SEND_AGENT_MESSAGE", "yes")
+    assert turn("d\n", "e\n") == "hello"
 
 
 def test_agent_message_is_cut_to_4000_after_redaction() -> None:
