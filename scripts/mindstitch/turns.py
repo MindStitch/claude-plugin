@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import contextlib
 import json
+import shutil
 import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from mindstitch import collect, outbox, store
+from mindstitch import collect, outbox, snapshot, store
 from mindstitch.credentials import Credentials
 from mindstitch.hunks import MAX_HUNKS
 from mindstitch.log import log
@@ -124,9 +125,34 @@ def build_payloads(
     return payloads
 
 
-def seal(session_id: str, agent_message: str, creds: Credentials) -> int:
+def with_snapshot(changes: list[dict[str, Any]], result: snapshot.Result) -> list[dict[str, Any]]:
+    """The turn's changes when a snapshot diff exists: it replaces the Edit/Write changes
+    collected since the snapshot (one diff per file instead of one per call, and Bash-made
+    changes too). Edit/Write changes from before it (a background subagent between turns) stay.
+    Each file is labelled with the last Edit/Write/MultiEdit tool that touched it this turn,
+    or "Bash" if none did."""
+    tools: dict[str, str] = {}
+    kept: list[dict[str, Any]] = []
+    for change in changes:
+        if float(change.get("at") or 0) >= result.started:
+            tools[str(change.get("path") or "")] = str(change.get("tool") or "")
+        else:
+            kept.append(change)
+    for change in result.changes:
+        change["tool"] = tools.get(str(change.get("path") or "")) or "Bash"
+    return kept + result.changes
+
+
+def seal(
+    session_id: str,
+    agent_message: str,
+    creds: Credentials,
+    result: snapshot.Result | None = None,
+) -> int:
     """Move this session's collected changes into the outbox. Returns how many turns were queued."""
     changes = take(collect.session_file(session_id))
+    if result is not None:
+        changes = with_snapshot(changes, result)
     if not changes:
         return 0
     queued = 0
@@ -141,6 +167,7 @@ def seal_stale(creds: Credentials, now: float | None = None) -> int:
     """Turns whose Stop hook never ran (interrupted, Claude Code closed): seal them without an
     agent message once they are an hour old."""
     now = time.time() if now is None else now
+    snapshot.prune(now)
     queued = 0
     try:
         files = list((store.home() / "sessions").glob("*.jsonl"))
@@ -158,9 +185,11 @@ def seal_stale(creds: Credentials, now: float | None = None) -> int:
 
 def discard(session_id: str) -> None:
     take(collect.session_file(session_id))
+    snapshot.discard(session_id)
 
 
 def clear_sessions() -> None:
     with contextlib.suppress(OSError):
         for path in (store.home() / "sessions").iterdir():
             store.remove(path)
+    shutil.rmtree(store.home() / "turns", ignore_errors=True)

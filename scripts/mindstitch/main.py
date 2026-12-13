@@ -25,6 +25,12 @@ def _session_start(data: dict[str, Any]) -> dict[str, Any] | None:
     return hooks.session_start(data)
 
 
+def _user_prompt_submit(data: dict[str, Any]) -> None:
+    from mindstitch import hooks
+
+    hooks.user_prompt_submit(data)
+
+
 def _post_tool_use(data: dict[str, Any]) -> None:
     from mindstitch import hooks
 
@@ -39,6 +45,7 @@ def _stop(data: dict[str, Any]) -> None:
 
 HOOKS: dict[str, Callable[[dict[str, Any]], dict[str, Any] | None]] = {
     "session-start": _session_start,
+    "user-prompt-submit": _user_prompt_submit,
     "post-tool-use": _post_tool_use,
     "stop": _stop,
 }

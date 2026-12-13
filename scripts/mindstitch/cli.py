@@ -32,6 +32,7 @@ from mindstitch import (
     pause,
     project,
     settings,
+    snapshot,
     spawn,
     store,
     turns,
@@ -325,6 +326,34 @@ def _sending_line(session_id: str, root: Path) -> str:
     return f"Sending: on, for project {root.name}"
 
 
+def _capture_line(root: Path) -> str:
+    reason = snapshot.unavailable_reason(root)
+    if reason is None:
+        return (
+            "Changes collected: everything that changes in the project during a turn (Edit, "
+            "Write, Bash scripts, formatters, your own edits), one diff per file"
+        )
+    return (
+        f"Changes collected: Edit, Write and MultiEdit calls only ({reason}); changes made "
+        "through Bash are missed"
+    )
+
+
+def _git_version() -> str | None:
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["git", "--version"],  # noqa: S607 (git from PATH, as the hooks use it)
+            capture_output=True,
+            timeout=10,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.decode("utf-8", "replace").strip()
+
+
 def _agent_message_line() -> str:
     if settings.send_agent_message():
         return "Agent's final message: sent, secrets removed"
@@ -386,6 +415,7 @@ def status(args: list[str]) -> str:
             lines.append(f"The server answered HTTP {resp.status}. {resp.detail}")
 
     lines.append(_sending_line(_session_id(args), _current_root()))
+    lines.append(_capture_line(_current_root()))
     lines.append(_agent_message_line())
     waiting = outbox.count()
     offline = store.get_state("offline")
@@ -545,6 +575,24 @@ def doctor(args: list[str]) -> str:
     root = _current_root()
     sending = _sending_line(session_id, root)
     add("OK" if sending.startswith("Sending: on") else "WARN", sending)
+    git = _git_version()
+    capture = _capture_line(root)
+    if git is None:
+        add(
+            "WARN",
+            "git not found: only Edit, Write and MultiEdit changes are collected",
+            "Install git (on Windows, Git for Windows) so changes made through Bash are "
+            "collected too.",
+        )
+    elif snapshot.unavailable_reason(root) is None:
+        add("OK", capture)
+    else:
+        add(
+            "WARN",
+            capture,
+            "Expected outside git and in very large repositories; nothing to fix. Inside a "
+            "git repository, retried automatically the next day.",
+        )
     add("OK", _agent_message_line())
     waiting = outbox.count()
     if waiting:

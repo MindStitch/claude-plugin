@@ -1,5 +1,5 @@
 {
-  "description": "Mindstitch: collect the agent's edits locally and send each turn in the background.",
+  "description": "Mindstitch: snapshot the project at each prompt, diff it when the turn ends, and send the turn in the background.",
   "hooks": {
     "SessionStart": [
       {
@@ -8,6 +8,18 @@
             "type": "command",
             "shell": "bash",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/run.sh\" hook session-start",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/run.sh\" hook user-prompt-submit",
             "timeout": 10
           }
         ]
