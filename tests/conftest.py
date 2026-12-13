@@ -4,7 +4,9 @@ and recorded (not real) background processes."""
 from __future__ import annotations
 
 import json
+import subprocess
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -14,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from mindstitch import credentials, spawn
+from mindstitch import credentials, hooks, spawn
 from mindstitch.credentials import Credentials
 
 TOKEN = "ms_" + "0123456789abcdef0123456789abcdef" + "_" + "A" * 20 + "b" * 23
@@ -44,6 +46,56 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
     monkeypatch.chdir(root)
     return root
+
+
+def git(root: Path, *args: str) -> str:
+    out = subprocess.run(
+        ["git", "-C", str(root), *args],  # noqa: S607
+        capture_output=True,
+        check=True,
+    )
+    return out.stdout.decode("utf-8")
+
+
+def write(root: Path, rel: str, text: str) -> Path:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("utf-8"))
+    return path
+
+
+LINES = "".join(f"line {i}\n" for i in range(1, 41))  # 40 lines
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A real git repository with one commit, in a folder with a space and non-ASCII letters."""
+    root = tmp_path / "my repö"
+    root.mkdir()
+    git(root, "init", "-q")
+    for key, value in (
+        ("user.name", "Test"),
+        ("user.email", "test@example.com"),
+        ("commit.gpgsign", "false"),
+        ("core.autocrlf", "false"),
+    ):
+        git(root, "config", key, value)
+    write(root, "src/calc.py", LINES)
+    write(root, "src/keep.py", "keep = True\n")
+    write(root, "docs/old.md", "# Old\n\nGoing away.\n")
+    write(root, ".gitignore", "build/\n*.log\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "initial")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+    monkeypatch.chdir(root)
+    return root
+
+
+@pytest.fixture(autouse=True)
+def hook_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each hook is a new process, and its time budget counts from Python's start: start the
+    clock at each test, not when pytest imported the plugin."""
+    monkeypatch.setattr(hooks, "STARTED", time.monotonic())
 
 
 @pytest.fixture(autouse=True)

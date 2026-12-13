@@ -4,8 +4,11 @@ everything), so a Mindstitch problem can't show up as a hook error in Claude Cod
 - SessionStart: says (once) if you were signed out, if the plugin needs an update, or if cards
   are waiting; checks ``/device/me`` with a 0.4 s budget; starts the background sender, which
   re-checks and sends anything queued while offline.
-- PostToolUse (Edit|Write|MultiEdit): collects the change locally. No network.
-- Stop: seals the turn into the outbox and starts the background sender. Never waits for it.
+- UserPromptSubmit: snapshots the project (git work trees; see ``snapshot``). No network.
+- PostToolUse (Edit|Write|MultiEdit): collects the change locally. No network. Used when there
+  is no snapshot, and to label which tool changed each file.
+- Stop: diffs the project against the snapshot, seals the turn into the outbox and starts the
+  background sender. Never waits for it.
 
 Messages for you go in ``systemMessage`` (shown to the user, not added to Claude's context).
 """
@@ -16,7 +19,7 @@ import threading
 import time
 from typing import Any
 
-from mindstitch import VERSION, credentials, pause, project, settings, store
+from mindstitch import STARTED, VERSION, credentials, pause, project, settings, store
 from mindstitch.log import log
 
 # api (urllib), spawn (subprocess) and friends are imported inside the hooks that use them, so
@@ -103,6 +106,25 @@ def session_start(data: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def user_prompt_submit(data: dict[str, Any]) -> None:
+    """Prints nothing: on this event, Claude Code would add printed text to Claude's context."""
+    from mindstitch import snapshot
+
+    record("UserPromptSubmit")
+    if settings.disabled() or credentials.load() is None:
+        return
+    session_id = str(data.get("session_id") or "")
+    root = project.root_for(data)
+    if pause.is_paused(session_id, root):
+        return
+    snapshot.begin(
+        session_id,
+        str(data.get("prompt_id") or ""),
+        root,
+        until=STARTED + snapshot.BEGIN_UNTIL,
+    )
+
+
 def post_tool_use(data: dict[str, Any]) -> None:
     from mindstitch import collect
 
@@ -119,7 +141,7 @@ def post_tool_use(data: dict[str, Any]) -> None:
 
 
 def stop(data: dict[str, Any]) -> None:
-    from mindstitch import outbox, spawn, turns
+    from mindstitch import outbox, snapshot, spawn, turns
 
     record("Stop")
     session_id = str(data.get("session_id") or "")
@@ -127,10 +149,12 @@ def stop(data: dict[str, Any]) -> None:
     if settings.disabled() or creds is None:
         turns.discard(session_id)
         return
-    if pause.is_paused(session_id, project.root_for(data)):
+    root = project.root_for(data)
+    if pause.is_paused(session_id, root):
         turns.discard(session_id)
         return
+    result = snapshot.finish(session_id, root, until=STARTED + snapshot.FINISH_UNTIL)
     message = str(data.get("last_assistant_message") or "") if settings.send_agent_message() else ""
-    queued = turns.seal(session_id, message, creds)
+    queued = turns.seal(session_id, message, creds, result)
     if queued or outbox.count():
         spawn.spawn("sender")

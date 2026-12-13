@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import TOKEN, FakeServer
+from conftest import LINES, TOKEN, FakeServer, write
 from mindstitch import credentials, outbox
 from mindstitch.credentials import Credentials
 
@@ -101,7 +101,7 @@ def test_session_start_message_is_ascii_json(plugin: Path) -> None:
 
 
 def test_hooks_are_fast(
-    plugin: Path, project: Path, server: FakeServer, creds: Credentials
+    plugin: Path, project: Path, repo: Path, server: FakeServer, creds: Credentials
 ) -> None:
     target = project / "a.py"
     target.write_text("x = 2\n", encoding="utf-8")
@@ -115,13 +115,50 @@ def test_hooks_are_fast(
         }
     ).encode()
     stop = json.dumps({"session_id": "fast", "cwd": str(project)}).encode()
+    # A real git repository: the prompt takes a snapshot, Stop diffs it.
+    in_repo = {"CLAUDE_PROJECT_DIR": str(repo)}
+    prompt_event = json.dumps({"session_id": "git", "prompt_id": "p", "cwd": str(repo)}).encode()
+    stop_in_repo = json.dumps({"session_id": "git", "cwd": str(repo)}).encode()
+
+    def snapshot_turn() -> tuple[float, float]:
+        _, begin = run(plugin, ["hook", "user-prompt-submit"], prompt_event, in_repo)
+        write(repo, "src/calc.py", LINES + f"# {time.time()}\n")  # a Bash-made change
+        _, end = run(plugin, ["hook", "stop"], stop_in_repo, in_repo)
+        return begin, end
+
+    snapshot_turn()  # first run compiles bytecode
+    turns = [snapshot_turn() for _ in range(3)]
     timings = {
         "post-tool-use": fastest(plugin, ["hook", "post-tool-use"], edit),
         "stop": fastest(plugin, ["hook", "stop"], stop),
         "session-start": fastest(plugin, ["hook", "session-start"], b"{}"),
+        "user-prompt-submit (git)": min(begin for begin, _ in turns),
+        "stop (git)": min(end for _, end in turns),
     }
     print(timings)
     assert all(seconds < HOOK_BUDGET for seconds in timings.values()), timings
+
+
+def test_a_bash_made_change_reaches_the_server(
+    plugin: Path, repo: Path, server: FakeServer, creds: Credentials
+) -> None:
+    """The whole path as Claude Code runs it, with the real time budget: snapshot at the prompt,
+    a file rewritten by a script (no Edit tool), Stop, and the background sender."""
+    env = {"CLAUDE_PROJECT_DIR": str(repo)}
+    event = {"session_id": "bash", "prompt_id": "p1", "cwd": str(repo), "prompt": "go"}
+    proc, _ = run(plugin, ["hook", "user-prompt-submit"], json.dumps(event).encode(), env)
+    assert proc.returncode == 0 and proc.stdout == b"" and proc.stderr == b""
+    write(repo, "src/calc.py", LINES.replace("line 5\n", "line five\n"))
+    proc, _ = run(plugin, ["hook", "stop"], json.dumps(event).encode(), env)
+    assert proc.returncode == 0 and proc.stdout == b"" and proc.stderr == b""
+    deadline = time.time() + 20
+    while not server.calls("/api/v1/ingest") and time.time() < deadline:
+        time.sleep(0.1)
+    [req] = server.calls("/api/v1/ingest")
+    [change] = req.json()["changes"]
+    assert change["path"] == "src/calc.py"
+    assert change["tool"] == "Bash"
+    assert change["hunks"][0]["lines"][4:6] == ["-line 5", "+line five"]
 
 
 def test_bad_input_and_crashes_never_fail_the_hook(plugin: Path) -> None:
