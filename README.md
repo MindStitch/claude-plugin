@@ -6,8 +6,24 @@ new to you and turns them into short cards: what the concept is, and why it's in
 
 Cards are made on the server after each turn, so they never slow Claude Code down.
 
-> Status: early (0.1.0). The server side of cards comes next; today the plugin signs in and
-> sends each turn, and shows cards once the server provides them.
+> **Status: early (0.1.0).** There's no public server for it yet. By default the plugin looks for a
+> Mindstitch server on your own computer (`http://127.0.0.1:8000`), so you can read the code and run
+> the tests, but not get cards yet.
+
+**Website:** https://www.mindstitch.dev
+
+## In short
+
+- After each turn, it finds the lines that changed, also when they were changed through scripts
+- It removes secrets, such as API keys and passwords, before anything is saved or sent
+- If the server can't be reached, it keeps the turns and sends them later, without counting one twice
+- You can pause it for a session or for a project
+
+## What I built
+
+[Alban Rrahmani](https://github.com/albanrr21) wrote this plugin: finding the changes, removing
+secrets, the offline queue, the sign-in, the commands and the tests. It grew out of LearnLoop, a team
+project at the 2026 Genpact hackathon.
 
 ## Install
 
@@ -15,7 +31,7 @@ Cards are made on the server after each turn, so they never slow Claude Code dow
 /plugin install mindstitch --marketplace MindStitch/claude-plugin
 ```
 
-Then sign in:
+Then sign in (needs a Mindstitch server):
 
 ```
 /mindstitch:login
@@ -23,6 +39,8 @@ Then sign in:
 
 Requirements: Claude Code, Python 3.10 or newer (standard library only, nothing to install),
 and git (on Windows, Git for Windows: Claude Code runs the hooks with its Git Bash).
+
+Everything below is the detailed guide.
 
 ## What it does
 
